@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Напоминание</title>
+
+<!-- ===== ИКОНКА ПРИЛОЖЕНИЯ ===== -->
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="theme-color" content="#808080">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Напоминание">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+<!-- ===== PWA МАНИФЕСТ ===== -->
+<link rel="manifest" href="manifest.json">
+
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: Georgia, "Times New Roman", "PT Serif", serif;
+    font-style: italic;
+  }
+  body {
+    font-family: Georgia, "Times New Roman", "PT Serif", serif;
+    font-style: italic;
+    background: #808080;
+    color: #cdd6f4;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  .container { max-width: 700px; margin: 0 auto; }
+
+  /* Заголовок с иконкой */
+  .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .app-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    object-fit: cover;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+    border: 2px solid rgba(255,255,255,0.25);
+  }
+  .app-header h1 {
+    font-size: 1.6rem;
+    color: #89dceb;
+    margin: 0;
+  }
+
+  /* ======= 7-СЕГМЕНТНЫЕ ЧАСЫ HH:MM:SS ======= */
+  .clock-board {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    background: #000000;
+    border-radius: 16px;
+    padding: 18px 10px;
+    margin-bottom: 25px;
+    box-shadow: inset 0 0 20px rgba(0,0,0,0.8), 0 4px 20px rgba(0,0,0,0.4);
+    overflow-x: auto;
+  }
+  .digit {
+    position: relative;
+    width: 40px;
+    height: 74px;
+    --on: #00e5ff;
+    --off: #1c1c1c;
+    flex-shrink: 0;
+  }
+
+  .seg {
+    position: absolute;
+    background: var(--off);
+    clip-path: polygon(15% 0%, 85% 0%, 100% 50%, 85% 100%, 15% 100%, 0% 50%);
+    transition: background 0.05s, box-shadow 0.05s;
+  }
+  .seg.on {
+    background: var(--on);
+    box-shadow: 0 0 6px var(--on), 0 0 14px rgba(0,229,255,0.6);
+  }
+
+  /* Горизонтальные сегменты */
+  .seg-a, .seg-g, .seg-d {
+    left: 14%;
+    width: 72%;
+    height: 11%;
+  }
+  .seg-a { top: 2%; }
+  .seg-g { top: 44.5%; }
+  .seg-d { bottom: 2%; }
+
+  /* Вертикальные сегменты */
+  .seg-f, .seg-b, .seg-e, .seg-c {
+    width: 14%;
+    height: 40%;
+  }
+  .seg-f { left: 0;  top: 7%; }
+  .seg-b { right: 0; top: 7%; }
+  .seg-e { left: 0;  bottom: 7%; }
+  .seg-c { right: 0; bottom: 7%; }
+
+  /* Двоеточие-разделитель */
+  .colon {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    height: 74px;
+    padding: 0 2px;
+    flex-shrink: 0;
+  }
+  .colon span {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #00e5ff;
+    box-shadow: 0 0 8px #00e5ff;
+    animation: blink 1s infinite;
+  }
+  @keyframes blink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0.25; }
+  }
+
+  @media (max-width: 600px) {
+    .digit { width: 30px; height: 56px; }
+    .colon { height: 56px; gap: 10px; }
+    .colon span { width: 7px; height: 7px; }
+    .clock-board { gap: 4px; padding: 14px 6px; }
+  }
+  @media (max-width: 420px) {
+    .digit { width: 24px; height: 44px; }
+    .colon { height: 44px; gap: 8px; }
+    .colon span { width: 6px; height: 6px; }
+    .clock-board { gap: 3px; padding: 12px 4px; }
+  }
+
+  .card {
+    background: #696969;
+    border-radius: 12px;
+    padding: 18px;
+  }
+  .card h2 {
+    font-size: 1.1rem;
+    margin-bottom: 12px;
+    color: #00ced1;
+  }
+
+  /* Список */
+  .reminder-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 400px;
+    overflow-y: auto;
+    margin-bottom: 12px;
+  }
+  .reminder-item {
+    background: #45475a;
+    padding: 10px 12px;
+    border-radius: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    color: #00ced1;
+  }
+  .reminder-item .info {
+    font-size: 0.95rem;
+    flex: 1;
+  }
+  .reminder-item .time {
+    color: #00ced1;
+    font-weight: bold;
+  }
+  .reminder-item .date {
+    color: #00ced1;
+    font-size: 0.85rem;
+  }
+  .reminder-item button {
+    background: #f38ba8;
+    color: #1e1e2e;
+    border: none;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+  }
+  .reminder-item button:hover { background: #eba0ac; }
+
+  /* Кнопки */
+  .btn {
+    background: #89b4fa;
+    color: #1e1e2e;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 1rem;
+    transition: background 0.15s;
+  }
+  .btn:hover { background: #74c7ec; }
+  .btn-full { width: 100%; }
+
+  /* Модальные окна */
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 20px;
+  }
+  .modal-bg.active { display: flex; }
+  .modal {
+    background: #313244;
+    border-radius: 12px;
+    padding: 24px;
+    width: 100%;
+    max-width: 400px;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  .modal h3 {
+    margin-bottom: 16px;
+    color: #a6e3a1;
+  }
+  .modal label {
+    display: block;
+    margin: 10px 0 4px;
+    font-size: 0.9rem;
+    color: #a6adc8;
+  }
+  .modal input[type="text"],
+  .modal input[type="time"] {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid #585b70;
+    background: #1e1e2e;
+    color: #cdd6f4;
+    font-size: 1rem;
+    font-family: Georgia, "Times New Roman", "PT Serif", serif;
+    font-style: italic;
+  }
+  .modal input:focus {
+    outline: none;
+    border-color: #89b4fa;
+  }
+
+  /* Поле даты */
+  .date-display {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid #585b70;
+    background: #1e1e2e;
+    color: #cdd6f4;
+    font-size: 1rem;
+    font-family: Georgia, "Times New Roman", "PT Serif", serif;
+    font-style: italic;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    user-select: none;
+  }
+  .date-display:hover { border-color: #89b4fa; }
+  .date-display .icon { color: #89b4fa; }
+
+  .modal-buttons {
+    display: flex;
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .modal-buttons button {
+    flex: 1;
+    padding: 10px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 0.95rem;
+  }
+  .btn-cancel {
+    background: #585b70;
+    color: #cdd6f4;
+  }
+  .btn-cancel:hover { background: #6c7086; }
+
+  /* ---- КАЛЕНДАРЬ ---- */
+  .cal-modal {
+    background: #313244;
+    border-radius: 12px;
+    padding: 20px;
+    width: 100%;
+    max-width: 380px;
+  }
+  .cal-modal h3 {
+    margin-bottom: 14px;
+    color: #89b4fa;
+    text-align: center;
+    font-size: 1.1rem;
+  }
+  .cal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .cal-header button {
+    background: #45475a;
+    color: #cdd6f4;
+    border: none;
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 1rem;
+  }
+  .cal-header button:hover { background: #585b70; }
+  .cal-month { font-weight: bold; font-size: 1.05rem; }
+
+  .cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+  }
+  .cal-day-name {
+    text-align: center;
+    font-size: 0.8rem;
+    color: #a6adc8;
+    padding: 4px 0;
+    font-weight: bold;
+  }
+  .cal-day {
+    aspect-ratio: 1;
+    background: #45475a;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition: background 0.15s;
+    color: #cdd6f4;
+  }
+  .cal-day:hover { background: #585b70; }
+  .cal-day.empty { background: transparent; cursor: default; }
+  .cal-day.today {
+    background: #89b4fa;
+    color: #1e1e2e;
+    font-weight: bold;
+  }
+  .cal-day.selected {
+    background: #a6e3a1;
+    color: #1e1e2e;
+    font-weight: bold;
+  }
+  .cal-buttons {
+    display: flex;
+    gap: 10px;
+    margin-top: 15px;
+  }
+  .cal-buttons button {
+    flex: 1;
+    padding: 9px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 0.9rem;
+  }
+  .btn-today {
+    background: #f9e2af;
+    color: #1e1e2e;
+  }
+  .btn-today:hover { background: #fab387; }
+
+  /* Уведомление-будильник */
+  .alarm-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(249, 226, 175, 0.95);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    padding: 20px;
+  }
+  .alarm-overlay.active { display: flex; animation: pulse 1s infinite; }
+  @keyframes pulse {
+    0%, 100% { background: rgba(249, 226, 175, 0.95); }
+    50% { background: rgba(250, 200, 100, 0.95); }
+  }
+  .alarm-box {
+    background: white;
+    border-radius: 20px;
+    padding: 40px 30px;
+    max-width: 500px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+  }
+  .alarm-box .icon { font-size: 4rem; margin-bottom: 10px; }
+  .alarm-box h2 {
+    color: #e64553;
+    font-size: 1.8rem;
+    margin-bottom: 15px;
+  }
+  .alarm-box .alarm-text {
+    font-size: 1.4rem;
+    color: #1e1e2e;
+    margin-bottom: 10px;
+    font-weight: bold;
+  }
+  .alarm-box .alarm-time {
+    color: #6c7086;
+    margin-bottom: 25px;
+  }
+  .alarm-box button {
+    background: #e64553;
+    color: white;
+    border: none;
+    padding: 14px 40px;
+    border-radius: 10px;
+    font-size: 1.1rem;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .alarm-box button:hover { background: #d20f39; }
+
+  .empty-msg {
+    text-align: center;
+    color: #00ced1;
+    padding: 30px 10px;
+    font-style: italic;
+  }
+  .hint {
+    font-size: 0.85rem;
+    color: #00ced1;
+    margin-top: 10px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="app-header">
+    <img src="icon.png" alt="Иконка" class="app-icon" onerror="this.style.display='none'">
+    <h1>Напоминание</h1>
+  </div>
+
+  <!-- 7-сегментное табло HH:MM:SS -->
+  <div class="clock-board" id="clockBoard" aria-label="Часы"></div>
+
+  <div class="card">
+    <h2>📝 Мои напоминания</h2>
+    <div class="reminder-list" id="reminderList"></div>
+    <button class="btn btn-full" onclick="openAddModal()">➕ Добавить</button>
+    <p class="hint">💡 Не закрывайте вкладку — напоминание сработает, пока она открыта</p>
+  </div>
+</div>
+
+<!-- ======= МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ ======= -->
+<div class="modal-bg" id="addModalBg">
+  <div class="modal">
+    <h3>➕ Новое напоминание</h3>
+
+    <label>Что напомнить?</label>
+    <input type="text" id="textInput" placeholder="Принять таблетки" value="Принять таблетки">
+
+    <label>Дата</label>
+    <div class="date-display" id="dateDisplay" onclick="openCalendar()">
+      <span id="dateText">Выберите дату</span>
+      <span class="icon">📅</span>
+    </div>
+
+    <label>Время</label>
+    <input type="time" id="timeInput" value="06:00">
+
+    <label style="display:flex; align-items:center; gap:8px; margin-top:12px; cursor:pointer;">
+      <input type="checkbox" id="repeatInput" style="width:auto;">
+      <span>🔁 Повторять каждый день (будильник)</span>
+    </label>
+
+    <div class="modal-buttons">
+      <button class="btn-cancel" onclick="closeAddModal()">Отмена</button>
+      <button class="btn" onclick="saveReminder()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= МОДАЛЬНОЕ ОКНО КАЛЕНДАРЯ ======= -->
+<div class="modal-bg" id="calModalBg" style="z-index: 110;">
+  <div class="cal-modal">
+    <h3>📅 Выберите дату</h3>
+    <div class="cal-header">
+      <button onclick="changeMonth(-1)">◀</button>
+      <span class="cal-month" id="calMonth">—</span>
+      <button onclick="changeMonth(1)">▶</button>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="cal-buttons">
+      <button class="btn-today" onclick="selectToday()">Сегодня</button>
+      <button class="btn-today" onclick="selectTomorrow()">Завтра</button>
+      <button class="btn-cancel" onclick="closeCalendar()">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= ОВЕРЛЕЙ БУДИЛЬНИКА ======= -->
+<div class="alarm-overlay" id="alarmOverlay">
+  <div class="alarm-box">
+    <div class="icon">⏰</div>
+    <h2>НАПОМИНАНИЕ!</h2>
+    <div class="alarm-text" id="alarmText">—</div>
+    <div class="alarm-time" id="alarmTime">—</div>
+    <button onclick="stopAlarm()">Понятно</button>
+  </div>
+</div>
+
+<script>
+// ================== 7-СЕГМЕНТНОЕ ТАБЛО ==================
+const SEG_MAP = {
+  '0': ['a','b','c','d','e','f'],
+  '1': ['b','c'],
+  '2': ['a','b','g','e','d'],
+  '3': ['a','b','g','c','d'],
+  '4': ['f','g','b','c'],
+  '5': ['a','f','g','c','d'],
+  '6': ['a','f','e','d','c','g'],
+  '7': ['a','b','c'],
+  '8': ['a','b','c','d','e','f','g'],
+  '9': ['a','b','c','d','f','g']
+};
+
+const clockBoard = document.getElementById('clockBoard');
+const digitEls = [];
+for (let i = 0; i < 6; i++) {
+  const d = document.createElement('div');
+  d.className = 'digit';
+  ['a','b','c','d','e','f','g'].forEach(seg => {
+    const s = document.createElement('div');
+    s.className = `seg seg-${seg}`;
+    d.appendChild(s);
+  });
+  clockBoard.appendChild(d);
+  digitEls.push(d);
+
+  if (i === 1 || i === 3) {
+    const c = document.createElement('div');
+    c.className = 'colon';
+    c.innerHTML = '<span></span><span></span>';
+    clockBoard.appendChild(c);
+  }
+}
+
+function setDigit(el, char) {
+  const segs = SEG_MAP[char] || [];
+  el.querySelectorAll('.seg').forEach(s => {
+    const cls = s.className.split(' ').find(c => c.startsWith('seg-') && c.length === 5);
+    const name = cls ? cls.replace('seg-','') : '';
+    if (segs.includes(name)) s.classList.add('on');
+    else s.classList.remove('on');
+  });
+}
+
+function updateSegClock() {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  const chars = (hh + mm + ss).split('');
+  digitEls.forEach((el, i) => setDigit(el, chars[i]));
+}
+setInterval(updateSegClock, 1000);
+updateSegClock();
+
+// ================== ДАННЫЕ ==================
+const STORAGE_KEY = 'reminders_v2';
+let reminders = loadReminders();
+let triggered = new Set();
+let selectedDate = null;
+let currentYear, currentMonth;
+let alarmInterval = null;
+
+const MONTHS_RU = ['Январь','Февраль','Март','Апрель','Май','Июнь',
+                   'Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const DAYS_RU = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+
+function loadReminders() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  } catch (e) { return []; }
+}
+function saveToStorage() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(reminders));
+}
+function pad(n) { return String(n).padStart(2, '0'); }
+function formatDateISO(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+}
+function formatDateHuman(iso) {
+  const [y, m, d] = iso.split('-');
+  return `${d}.${m}.${y}`;
+}
+
+// ================== СПИСОК ==================
+function renderList() {
+  const list = document.getElementById('reminderList');
+  list.innerHTML = '';
+
+  if (reminders.length === 0) {
+    list.innerHTML = '<div class="empty-msg">Пока нет напоминаний.<br>Нажмите «Добавить»</div>';
+    return;
+  }
+
+  const sorted = [...reminders].sort((a, b) => {
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    return a.time.localeCompare(b.time);
+  });
+
+  sorted.forEach(r => {
+    const item = document.createElement('div');
+    item.className = 'reminder-item';
+    const repeatTag = r.repeat ? ' 🔁' : '';
+    item.innerHTML = `
+      <div class="info">
+        <div>${escapeHtml(r.text)}${repeatTag}</div>
+        <div class="date">📅 ${r.repeat ? 'Каждый день' : formatDateHuman(r.date)}</div>
+      </div>
+      <div class="time">⏰ ${r.time}</div>
+      <button title="Удалить">🗑</button>
+    `;
+    item.querySelector('button').onclick = () => deleteReminder(r.id);
+    list.appendChild(item);
+  });
+}
+
+function escapeHtml(str) {
+  return str.replace(/[&<>"']/g, m => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  }[m]));
+}
+
+function deleteReminder(id) {
+  if (!confirm('Удалить это напоминание?')) return;
+  reminders = reminders.filter(r => r.id !== id);
+  saveToStorage();
+  renderList();
+}
+
+// ================== МОДАЛКА ДОБАВЛЕНИЯ ==================
+function openAddModal() {
+  document.getElementById('textInput').value = 'Принять таблетки';
+  document.getElementById('timeInput').value = '06:00';
+  document.getElementById('repeatInput').checked = false;
+
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  selectedDate = formatDateISO(tomorrow);
+  document.getElementById('dateText').textContent = formatDateHuman(selectedDate);
+
+  document.getElementById('addModalBg').classList.add('active');
+  document.getElementById('textInput').focus();
+}
+
+function closeAddModal() {
+  document.getElementById('addModalBg').classList.remove('active');
+}
+
+function saveReminder() {
+  const text = document.getElementById('textInput').value.trim();
+  const time = document.getElementById('timeInput').value;
+  const repeat = document.getElementById('repeatInput').checked;
+
+  if (!text) { alert('Введите текст напоминания'); return; }
+  if (!selectedDate) { alert('Выберите дату'); return; }
+  if (!time) { alert('Выберите время'); return; }
+
+  reminders.push({
+    id: Date.now() + Math.random(),
+    date: selectedDate,
+    time, text, repeat
+  });
+  saveToStorage();
+  renderList();
+  closeAddModal();
+}
+
+// ================== КАЛЕНДАРЬ ==================
+function openCalendar() {
+  const base = selectedDate ? new Date(selectedDate + 'T00:00:00') : new Date();
+  currentYear = base.getFullYear();
+  currentMonth = base.getMonth();
+  renderCalendar();
+  document.getElementById('calModalBg').classList.add('active');
+}
+
+function closeCalendar() {
+  document.getElementById('calModalBg').classList.remove('active');
+}
+
+function renderCalendar() {
+  const grid = document.getElementById('calGrid');
+  grid.innerHTML = '';
+
+  document.getElementById('calMonth').textContent =
+    `${MONTHS_RU[currentMonth]} ${currentYear}`;
+
+  DAYS_RU.forEach(d => {
+    const el = document.createElement('div');
+    el.className = 'cal-day-name';
+    el.textContent = d;
+    grid.appendChild(el);
+  });
+
+  const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+  const offset = (firstDay + 6) % 7;
+  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+
+  for (let i = 0; i < offset; i++) {
+    const el = document.createElement('div');
+    el.className = 'cal-day empty';
+    grid.appendChild(el);
+  }
+
+  const today = new Date();
+  const todayISO = formatDateISO(today);
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const el = document.createElement('div');
+    const dateStr = `${currentYear}-${pad(currentMonth+1)}-${pad(day)}`;
+    el.className = 'cal-day';
+    el.textContent = day;
+
+    if (dateStr === todayISO) el.classList.add('today');
+    if (dateStr === selectedDate) el.classList.add('selected');
+
+    el.onclick = () => {
+      selectedDate = dateStr;
+      document.getElementById('dateText').textContent = formatDateHuman(selectedDate);
+      closeCalendar();
+    };
+    grid.appendChild(el);
+  }
+}
+
+function changeMonth(delta) {
+  currentMonth += delta;
+  if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+  if (currentMonth > 11) { currentMonth = 0; currentYear++; }
+  renderCalendar();
+}
+
+function selectToday() {
+  selectedDate = formatDateISO(new Date());
+  document.getElementById('dateText').textContent = formatDateHuman(selectedDate);
+  closeCalendar();
+}
+function selectTomorrow() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  selectedDate = formatDateISO(d);
+  document.getElementById('dateText').textContent = formatDateHuman(selectedDate);
+  closeCalendar();
+}
+
+// ================== ПРОВЕРКА НАПОМИНАНИЙ ==================
+function checkReminders() {
+  const now = new Date();
+  const currentDate = formatDateISO(now);
+  const currentTime = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+  reminders.forEach(r => {
+    const dateMatches = r.repeat || r.date === currentDate;
+    if (dateMatches && r.time === currentTime) {
+      const key = `${currentDate} ${currentTime}::${r.id}`;
+      if (!triggered.has(key)) {
+        triggered.add(key);
+        fireAlarm(r);
+      }
+    }
+  });
+
+  if (triggered.size > 100) {
+    triggered = new Set([...triggered].slice(-50));
+  }
+}
+
+function fireAlarm(reminder) {
+  document.getElementById('alarmText').textContent = reminder.text;
+  document.getElementById('alarmTime').textContent =
+    `⏰ ${reminder.time}   📅 ${reminder.repeat ? 'Каждый день' : formatDateHuman(reminder.date)}`;
+  document.getElementById('alarmOverlay').classList.add('active');
+
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification('🔔 Напоминание!', {
+      body: `${reminder.text}\nВремя: ${reminder.time}`,
+      icon: 'icon.png',
+      requireInteraction: true
+    });
+  }
+
+  playBeep();
+  alarmInterval = setInterval(playBeep, 1500);
+
+  if (navigator.vibrate) navigator.vibrate([300, 200, 300, 200, 300]);
+}
+
+function playBeep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.5);
+  } catch (e) { console.warn('Звук недоступен:', e); }
+}
+
+function stopAlarm() {
+  document.getElementById('alarmOverlay').classList.remove('active');
+  if (alarmInterval) {
+    clearInterval(alarmInterval);
+    alarmInterval = null;
+  }
+}
+
+// ================== ЗАПУСК ==================
+if ('Notification' in window && Notification.permission === 'default') {
+  setTimeout(() => Notification.requestPermission(), 3000);
+}
+
+renderList();
+setInterval(checkReminders, 1000);
+
+document.getElementById('addModalBg').addEventListener('click', e => {
+  if (e.target.id === 'addModalBg') closeAddModal();
+});
+document.getElementById('calModalBg').addEventListener('click', e => {
+  if (e.target.id === 'calModalBg') closeCalendar();
+});
+document.getElementById('textInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') saveReminder();
+});
+</script>
+
+<!-- ===== РЕГИСТРАЦИЯ SERVICE WORKER (PWA) ===== -->
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(err => {
+      console.warn('Service Worker не зарегистрирован:', err);
+    });
+  });
+}
+</script>
+</body>
+</html>
